@@ -63,7 +63,7 @@ if (!empty($idp_ids)) {
                        m.tipe_aktivitas_cdp, 
                        m.learning_activity AS nama_jenis_kegiatan
                   FROM {local_myidpebi_act} a
-             LEFT JOIN {local_myidpebi_learning_activity} m ON m.id = CAST(a.learning_activity AS SIGNED)
+             LEFT JOIN {local_myidpebi_learning_activity} m ON m.id = CAST(a.learning_activity_id AS SIGNED)
                  WHERE a.idp_id $in_sql AND a.deleted = 0
               ORDER BY a.id DESC";
               
@@ -74,14 +74,14 @@ if (!empty($idp_ids)) {
         $jp_realisasi = (int)$act->jumlah_jp_realisasi;
 
         $total_jp_rencana   += $jp_rencana;
-        $total_jp_realisasi += $jp_realisasi; //[cite: 9]
+        $total_jp_realisasi += $jp_realisasi; 
 
         // Agregasi Chart Tipe Aktivitas CDP
         $cdp_type = !empty($act->tipe_aktivitas_cdp) ? $act->tipe_aktivitas_cdp : 'Lainnya';
         if (!isset($cdp_distribution[$cdp_type])) {
             $cdp_distribution[$cdp_type] = 0;
         }
-        $cdp_distribution[$cdp_type] += $jp_realisasi; //[cite: 7, 9]
+        $cdp_distribution[$cdp_type] += $jp_realisasi; 
     }
 }
 
@@ -157,8 +157,8 @@ $chart_cdp_values = array_values($cdp_distribution);
             <!-- Widget 2: Total Aktivitas -->
             <div class="col-md-4 mb-3">
                 <div class="card border-0 shadow-sm rounded-lg p-3 h-100 bg-white">
-                    <h6 class="font-weight-bold text-dark mb-1">Rincian Aktivitas IDP</h6>
-                    <small class="text-muted d-block mb-3">Status Pengajuan Aktivitas</small>
+                    <h6 class="font-weight-bold text-dark mb-1">Aktifitas Pembelajaran</h6>
+                    <small class="text-muted d-block mb-3">Jumlah Aktivitas Pembelajaran</small>
 
                     <div class="d-flex justify-content-around align-items-center my-auto">
                         <div class="text-center">

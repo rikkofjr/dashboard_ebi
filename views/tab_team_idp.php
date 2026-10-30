@@ -96,7 +96,7 @@ $team_report_data = [];
 $total_team_jp_rencana = 0;
 $total_team_jp_realisasi = 0;
 
-$status_counts = [0 => 0, 1 => 0, 2 => 0]; // 0: Pending, 1: Process, 2: Verified
+$status_counts = [0 => 0, 1 => 0, 2 => 0, 3 => 0]; // 0: Pending, 1: Process, 2: Verified
 $cdp_distribution = [];
 
 // Variabel Segmentasi Kesiapan Tim
@@ -165,7 +165,7 @@ if (!empty($team_members)) {
             list($in_act_sql, $in_act_params) = $DB->get_in_or_equal($idp_ids);
             $sql_act = "SELECT a.*, m.tipe_aktivitas_cdp 
                           FROM {local_myidpebi_act} a
-                     LEFT JOIN {local_myidpebi_learning_activity} m ON m.id = CAST(a.learning_activity AS SIGNED)
+                     LEFT JOIN {local_myidpebi_learning_activity} m ON m.id = CAST(a.learning_activity_id AS SIGNED)
                          WHERE a.idp_id $in_act_sql AND a.deleted = 0";
             
             $acts = $DB->get_records_sql($sql_act, $in_act_params);
