@@ -1,74 +1,27 @@
 <?php
 defined('MOODLE_INTERNAL') || die();
 
-global $DB, $USER;
+global $DB, $USER, $CFG;
 
-// 1. Ambil Seluruh Konfigurasi Plugin dari Settings
+require_once($CFG->dirroot . '/local/dashboard_ebi/lib.php');
+
+// 1. Ambil Konfigurasi Plugin dari Settings
 $field_jabatan = get_config('local_dashboard_ebi', 'field_level_jabatan');
 $field_jabatan = !empty($field_jabatan) ? trim($field_jabatan) : 'level_jabatan';
 
-$field_atasan  = get_config('local_dashboard_ebi', 'field_atasan_langsung');
-$field_atasan  = !empty($field_atasan) ? trim($field_atasan) : 'atasan_langsung';
+// 2. Ambil Bawahan Menggunakan Helper di lib.php
+$bawahan_ids = get_semua_bawahan_ids();
+$team_details = local_dashboard_ebi_get_team_details($bawahan_ids);
 
-$manager_key   = get_config('local_dashboard_ebi', 'manager_key_type');
-$manager_key   = !empty($manager_key) ? trim($manager_key) : 'username';
-
-// Tentukan Nilai Identitas User Login Berdasarkan Settings (Username / Email / ID Number)
-$user_key_value = isset($USER->$manager_key) ? $USER->$manager_key : $USER->username;
-
-/**
- * Helper Fungsi Rekursif Dinamis dengan Configuration Fallback
- */
-function get_semua_bawahan_data_limited($atasan_key_value, $field_atasan, $field_jabatan, $manager_key, $current_depth = 2, $max_depth = 3) {
-    global $DB;
-    $results = [];
-
-    if ($current_depth > $max_depth || empty($atasan_key_value)) {
-        return $results;
+$team_members = [];
+$depth = 1;
+foreach ($bawahan_ids as $uid) {
+    if (isset($team_details[$uid])) {
+        $member = clone $team_details[$uid];
+        $member->level_depth = $depth;
+        $team_members[$uid] = $member;
     }
-
-    // Query SQL Dinamis sesuai field profile di settings.php
-    $sql = "SELECT u.id, u.username, u.email, u.idnumber, u.firstname, u.lastname, 
-                   COALESCE(uid_jab.data, 'unassigned') AS user_target_field, 
-                   ? AS manager_key_val
-              FROM {user} u
-              JOIN {user_info_data} uid ON uid.userid = u.id
-              JOIN {user_info_field} uif ON uif.id = uid.fieldid AND uif.shortname = ?
-         LEFT JOIN {user_info_field} uif_jab ON uif_jab.shortname = ?
-         LEFT JOIN {user_info_data} uid_jab ON uid_jab.userid = u.id AND uid_jab.fieldid = uif_jab.id
-             WHERE LOWER(TRIM(uid.data)) = ? 
-               AND u.deleted = 0 
-               AND u.suspended = 0";
-
-    $bawahan = $DB->get_records_sql($sql, [
-        $atasan_key_value, 
-        $field_atasan, 
-        $field_jabatan, 
-        strtolower(trim($atasan_key_value))
-    ]);
-
-    foreach ($bawahan as $b) {
-        $b->level_depth = $current_depth;
-        $results[$b->id] = $b;
-
-        // Ambil nilai identifier bawahan untuk pencarian rekursif level berikutnya
-        if ($current_depth < $max_depth) {
-            $next_key_val = isset($b->$manager_key) ? $b->$manager_key : $b->username;
-            $sub_bawahan = get_semua_bawahan_data_limited($next_key_val, $field_atasan, $field_jabatan, $manager_key, $current_depth + 1, $max_depth);
-            
-            foreach ($sub_bawahan as $sub_id => $sub_user) {
-                if (!isset($results[$sub_id])) {
-                    $results[$sub_id] = $sub_user;
-                }
-            }
-        }
-    }
-
-    return $results;
 }
-
-// 2. PANGGIL BAWAHAN DENGAN CONFIGURABLE PARAMETER
-$team_members = get_semua_bawahan_data_limited($user_key_value, $field_atasan, $field_jabatan, $manager_key, 2, 3);
 
 // 3. KUMPULKAN DROPDOWN FILTER JABATAN / DIREKTORAT DINAMIS
 $available_jabatans = [];
@@ -337,7 +290,7 @@ foreach ($category_stats as $k_name => $k_data) {
                                         <small class="text-secondary font-weight-bold">@<?php echo htmlspecialchars($row['manager']); ?></small>
                                     </td>
                                     <td class="text-center">
-                                        <?php if ($row['depth'] == 2): ?>
+                                        <?php if ($row['depth'] == 1): ?>
                                             <span class="badge badge-info p-1">Direct</span>
                                         <?php else: ?>
                                             <span class="badge badge-secondary p-1">Sub-Team</span>

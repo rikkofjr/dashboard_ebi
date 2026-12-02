@@ -3,78 +3,22 @@ defined('MOODLE_INTERNAL') || die();
 
 global $DB, $USER, $CFG;
 
-// 1. INTEGRASI FILE LIB DARI LOCAL_MYIDPEBI & SETTINGS DASHBOARD
+// 1. INTEGRASI FILE LIB DARI LOCAL_MYIDPEBI & LOCAL_DASHBOARD_EBI
 $myidp_lib = $CFG->dirroot . '/local/myidpebi/lib.php';
 if (file_exists($myidp_lib)) {
     require_once($myidp_lib);
 }
 
-// Ambil Konfigurasi Profile Field & Identitas dari Settings Dashboard
-$field_jabatan = get_config('local_dashboard_ebi', 'field_level_jabatan');
-$field_jabatan = !empty($field_jabatan) ? trim($field_jabatan) : 'level_jabatan';
-
-$field_atasan  = get_config('local_dashboard_ebi', 'field_atasan_langsung');
-$field_atasan  = !empty($field_atasan) ? trim($field_atasan) : 'atasan_langsung';
-
-$manager_key   = get_config('local_dashboard_ebi', 'manager_key_type');
-$manager_key   = !empty($manager_key) ? trim($manager_key) : 'username';
-
-$user_key_value = isset($USER->$manager_key) ? $USER->$manager_key : $USER->username;
-
-// 2. DAPATKAN SEMUA BAWAHAN (MENGGUNAKAN FUNGSI REKURSIF HIRARKI)
-if (!function_exists('get_semua_bawahan_data_limited')) {
-    function get_semua_bawahan_data_limited($atasan_key_value, $field_atasan, $field_jabatan, $manager_key, $current_depth = 2, $max_depth = 3) {
-        global $DB;
-        $results = [];
-
-        if ($current_depth > $max_depth || empty($atasan_key_value)) {
-            return $results;
-        }
-
-        // Query disesuaikan dengan LEFT JOIN ke user atasan untuk mengambil firstname & lastname atasan
-        $sql = "SELECT u.id, u.username, u.email, u.idnumber, u.firstname, u.lastname, 
-                       COALESCE(uid_jab.data, 'unassigned') AS user_target_field, 
-                       u_mgr.firstname AS manager_firstname,
-                       u_mgr.lastname AS manager_lastname,
-                       ? AS manager_key_val
-                  FROM {user} u
-                  JOIN {user_info_data} uid ON uid.userid = u.id
-                  JOIN {user_info_field} uif ON uif.id = uid.fieldid AND uif.shortname = ?
-             LEFT JOIN {user_info_field} uif_jab ON uif_jab.shortname = ?
-             LEFT JOIN {user_info_data} uid_jab ON uid_jab.userid = u.id AND uid_jab.fieldid = uif_jab.id
-             LEFT JOIN {user} u_mgr ON LOWER(TRIM(u_mgr.{$manager_key})) = LOWER(TRIM(uid.data)) AND u_mgr.deleted = 0
-                 WHERE LOWER(TRIM(uid.data)) = ? 
-                   AND u.deleted = 0 
-                   AND u.suspended = 0";
-
-        $bawahan = $DB->get_records_sql($sql, [
-            $atasan_key_value, 
-            $field_atasan, 
-            $field_jabatan, 
-            strtolower(trim($atasan_key_value))
-        ]);
-
-        foreach ($bawahan as $b) {
-            $b->level_depth = $current_depth;
-            $results[$b->id] = $b;
-
-            if ($current_depth < $max_depth) {
-                $next_key_val = isset($b->$manager_key) ? $b->$manager_key : $b->username;
-                $sub_bawahan = get_semua_bawahan_data_limited($next_key_val, $field_atasan, $field_jabatan, $manager_key, $current_depth + 1, $max_depth);
-                
-                foreach ($sub_bawahan as $sub_id => $sub_user) {
-                    if (!isset($results[$sub_id])) {
-                        $results[$sub_id] = $sub_user;
-                    }
-                }
-            }
-        }
-
-        return $results;
-    }
+$dashboard_lib = $CFG->dirroot . '/local/dashboard_ebi/lib.php';
+if (file_exists($dashboard_lib)) {
+    require_once($dashboard_lib);
 }
 
-$team_members = get_semua_bawahan_data_limited($user_key_value, $field_atasan, $field_jabatan, $manager_key, 2, 3);
+// 2. DAPATKAN SEMUA BAWAHAN MELALUI HELPER DI LIB.PHP
+$bawahan_ids = function_exists('get_semua_bawahan_ids') ? get_semua_bawahan_ids() : [];
+$team_members = function_exists('local_dashboard_ebi_get_team_details')
+    ? local_dashboard_ebi_get_team_details($bawahan_ids)
+    : [];
 $team_user_ids = array_keys($team_members);
 
 // 3. DAFTAR TAHUN IDP UNTUK DROPDOWN FILTER TIM
@@ -96,7 +40,7 @@ $team_report_data = [];
 $total_team_jp_rencana = 0;
 $total_team_jp_realisasi = 0;
 
-$status_counts = [0 => 0, 1 => 0, 2 => 0, 3 => 0]; // 0: Pending, 1: Process, 2: Verified
+$status_counts = [0 => 0, 1 => 0, 2 => 0, 3 => 0]; // 0: Pending, 1: Process, 2: Verified, 3: Final Verified
 $cdp_distribution = [];
 
 // Variabel Segmentasi Kesiapan Tim
@@ -116,9 +60,9 @@ if (!empty($team_members)) {
     foreach ($team_members as $member) {
         $member_fullname = trim($member->firstname . ' ' . $member->lastname);
         $member_jabatan  = !empty($member->user_target_field) ? strtoupper(trim($member->user_target_field)) : 'UNASSIGNED';
-        
+
         // Ambil nama Firstname & Lastname Atasan (dengan Fallback ke manager_key_val jika nama di master user kosong)
-        $manager_fullname = trim($member->manager_firstname . ' ' . $member->manager_lastname);
+        $manager_fullname = trim((string)($member->manager_firstname ?? '') . ' ' . (string)($member->manager_lastname ?? ''));
         if (empty($manager_fullname)) {
             $manager_fullname = !empty($member->manager_key_val) ? $member->manager_key_val : '-';
         }
@@ -140,11 +84,11 @@ if (!empty($team_members)) {
 
         if (!empty($idp_records)) {
             $idp_ids = array_keys($idp_records);
-            
+
             // Status IDP Terbaru
             $first_idp = reset($idp_records);
             $user_latest_status = $first_idp->status;
-            
+
             if (isset($status_counts[$user_latest_status])) {
                 $status_counts[$user_latest_status]++;
             }
@@ -167,7 +111,7 @@ if (!empty($team_members)) {
                           FROM {local_myidpebi_act} a
                      LEFT JOIN {local_myidpebi_learning_activity} m ON m.id = CAST(a.learning_activity_id AS SIGNED)
                          WHERE a.idp_id $in_act_sql AND a.deleted = 0";
-            
+
             $acts = $DB->get_records_sql($sql_act, $in_act_params);
 
             foreach ($acts as $act) {
@@ -289,12 +233,10 @@ $manage_idp_url = new moodle_url('/local/myidpebi/manage.php');
 
                     <div class="d-flex justify-content-around align-items-center my-auto flex-wrap">
                         <?php 
-                        // Melakukan perulangan dinamis sesuai status yang tercatat
                         foreach ($status_counts as $status_code => $count): 
-                            // Memanggil metadata status resmi dari lib.php
-                            $status_info = local_myidpebi_get_status_info($status_code);
-                            
-                            // Ekstraksi warna teks berdasarkan badge class bawaan (e.g., badge-warning -> text-warning)
+                            $status_info = function_exists('local_myidpebi_get_status_info')
+                                ? local_myidpebi_get_status_info($status_code)
+                                : (object)['text' => 'Status ' . $status_code, 'class' => 'badge-secondary'];
                             $text_color_class = str_replace('badge-', 'text-', $status_info->class);
                         ?>
                             <div class="text-center px-1 my-1">
