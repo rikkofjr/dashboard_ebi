@@ -10,7 +10,7 @@ $field_jabatan = get_config('local_dashboard_ebi', 'field_level_jabatan');
 $field_jabatan = !empty($field_jabatan) ? trim($field_jabatan) : 'level_jabatan';
 
 // 2. Ambil Bawahan Menggunakan Helper di lib.php
-$bawahan_ids = get_semua_bawahan_ids();
+$bawahan_ids = local_dashboard_ebi_get_semua_bawahan_ids();
 $team_details = local_dashboard_ebi_get_team_details($bawahan_ids);
 
 $team_members = [];

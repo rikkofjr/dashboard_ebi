@@ -10,7 +10,7 @@ defined('MOODLE_INTERNAL') || die();
  * @param bool $reset Paksa reset state static (berguna jika memanggil ulang untuk user lain)
  * @return array Daftar ID user bawahan (integer)
  */
-function get_semua_bawahan_ids($identifier = null, $current_depth = 1, $reset = false) {
+function local_dashboard_ebi_get_semua_bawahan_ids($identifier = null, $current_depth = 1, $reset = false) {
     global $DB, $USER;
 
     static $all_ids = [];
@@ -90,7 +90,7 @@ function get_semua_bawahan_ids($identifier = null, $current_depth = 1, $reset = 
 
             $next_identifier = isset($b->$matchby) ? trim((string) $b->$matchby) : '';
             if ($next_identifier !== '') {
-                get_semua_bawahan_ids($next_identifier, $current_depth + 1, false);
+                local_dashboard_ebi_get_semua_bawahan_ids($next_identifier, $current_depth + 1, false);
             }
         }
     }

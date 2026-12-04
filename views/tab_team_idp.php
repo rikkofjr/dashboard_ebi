@@ -15,7 +15,7 @@ if (file_exists($dashboard_lib)) {
 }
 
 // 2. DAPATKAN SEMUA BAWAHAN MELALUI HELPER DI LIB.PHP
-$bawahan_ids = function_exists('get_semua_bawahan_ids') ? get_semua_bawahan_ids() : [];
+$bawahan_ids = function_exists('local_dashboard_ebi_get_semua_bawahan_ids') ? local_dashboard_ebi_get_semua_bawahan_ids() : [];
 $team_members = function_exists('local_dashboard_ebi_get_team_details')
     ? local_dashboard_ebi_get_team_details($bawahan_ids)
     : [];
